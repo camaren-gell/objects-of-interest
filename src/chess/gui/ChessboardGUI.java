@@ -1,6 +1,7 @@
 
 package chess.gui;
 
+import chess.ai.AIPlayer;
 import chess.board.Board;
 import chess.board.Position;
 import chess.pieces.King;
@@ -42,6 +43,12 @@ public class ChessboardGUI extends JFrame {
     private String currentBoardStyle = "Spider-Man";
     private String currentPieceStyle = "Black & Green";
     private String currentBoardSize = "Medium";
+
+    // Extra credit: computer opponent (plays Black)
+    private final AIPlayer ai = new AIPlayer();
+    private boolean aiEnabled = false;
+    private boolean aiThinking = false;
+    private AIPlayer.Difficulty aiDifficulty = AIPlayer.Difficulty.MEDIUM;
 
     /**
      * Constructs the customizable chessboard
@@ -151,9 +158,14 @@ public class ChessboardGUI extends JFrame {
                 final int clickRow = row;
                 final int clickCol = col;
 
-                square.addActionListener(e ->
-                        handleSquareClick(clickRow, clickCol)
-                );
+                // Extra credit: ignore human clicks while the computer plays Black.
+                square.addActionListener(e -> {
+                    if (aiThinking || (aiEnabled
+                            && currentTurn == chess.pieces.Color.BLACK)) {
+                        return;
+                    }
+                    handleSquareClick(clickRow, clickCol);
+                });
 
                 squares[row][col] = square;
                 chessboard.add(square);
@@ -296,6 +308,9 @@ public class ChessboardGUI extends JFrame {
                         "Game loaded successfully!"
                 );
 
+                // Extra credit: let the computer move if Black is to play.
+                maybeAiMove();
+
             } catch (IOException ex) {
 
                 JOptionPane.showMessageDialog(
@@ -412,6 +427,95 @@ public class ChessboardGUI extends JFrame {
                 : chess.pieces.Color.WHITE;
 
         updateBoard();
+
+        // Extra credit: let the computer reply if it is Black's turn.
+        maybeAiMove();
+    }
+
+    /**
+     * Extra credit: called by SettingsWindow to turn the
+     * computer opponent on or off and set its difficulty.
+     *
+     * @param enabled true if the computer should play Black
+     * @param difficulty "Easy", "Medium", or "Hard"
+     */
+    public void setAiOptions(boolean enabled, String difficulty) {
+
+        aiEnabled = enabled;
+        aiDifficulty = AIPlayer.Difficulty.valueOf(
+                difficulty.toUpperCase()
+        );
+
+        maybeAiMove();
+    }
+
+    /**
+     * Extra credit: returns true if the computer opponent is on.
+     *
+     * @return whether the computer plays Black
+     */
+    public boolean isAiEnabled() {
+        return aiEnabled;
+    }
+
+    /**
+     * Extra credit: returns the difficulty as "Easy", "Medium", or "Hard".
+     *
+     * @return the current difficulty name
+     */
+    public String getAiDifficulty() {
+
+        String name = aiDifficulty.name();
+
+        return name.charAt(0) + name.substring(1).toLowerCase();
+    }
+
+    /**
+     * Extra credit: plays Black's move after a short delay
+     * when the computer opponent is on and it is Black's turn.
+     */
+    private void maybeAiMove() {
+
+        if (!aiEnabled || aiThinking
+                || currentTurn != chess.pieces.Color.BLACK) {
+            return;
+        }
+
+        aiThinking = true;
+
+        Timer timer = new Timer(500, e -> {
+
+            aiThinking = false;
+
+            if (!aiEnabled
+                    || currentTurn != chess.pieces.Color.BLACK) {
+                return;
+            }
+
+            AIPlayer.Move move = ai.chooseMove(
+                    board,
+                    chess.pieces.Color.BLACK,
+                    aiDifficulty
+            );
+
+            if (move == null) {
+                return;
+            }
+
+            // Play through the same clicks a human would make.
+            selectedPosition = null;
+            handleSquareClick(
+                    move.from().getRow(),
+                    move.from().getColumn()
+            );
+            handleSquareClick(
+                    move.to().getRow(),
+                    move.to().getColumn()
+            );
+        });
+
+        timer.setRepeats(false);
+        timer.start();
     }
 
     /**
