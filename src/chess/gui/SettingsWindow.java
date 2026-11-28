@@ -10,14 +10,19 @@ public class SettingsWindow extends JDialog {
     private JComboBox<String> pieceStyle;
     private JComboBox<String> boardSize;
 
+    // Extra credit: computer opponent controls
+    private JCheckBox aiEnabled;
+    private JComboBox<String> aiDifficulty;
+
     public SettingsWindow(ChessboardGUI chessboard) {
 
         super(chessboard, "Chess Settings", false);
 
         setLayout(new BorderLayout(10, 10));
 
+        // Extra credit: 5 rows instead of 3 to fit the computer opponent options
         JPanel settingsPanel = new JPanel(
-                new GridLayout(3, 2, 10, 15)
+                new GridLayout(5, 2, 10, 15)
         );
 
         settingsPanel.setBorder(
@@ -78,6 +83,42 @@ public class SettingsWindow extends JDialog {
 
         settingsPanel.add(boardSize);
 
+        // Extra credit: Computer Opponent (plays Black)
+        settingsPanel.add(
+                new JLabel("Computer Opponent:")
+        );
+
+        aiEnabled = new JCheckBox("Play vs Computer (Black)");
+
+        // Show the current setting when the window opens.
+        aiEnabled.setSelected(chessboard.isAiEnabled());
+
+        settingsPanel.add(aiEnabled);
+
+        // Extra credit: Difficulty
+        settingsPanel.add(
+                new JLabel("Difficulty:")
+        );
+
+        aiDifficulty = new JComboBox<>(
+                new String[]{
+                        "Easy",
+                        "Medium",
+                        "Hard"
+                }
+        );
+
+        aiDifficulty.setSelectedItem(chessboard.getAiDifficulty());
+
+        // Difficulty only matters when the computer is turned on.
+        aiDifficulty.setEnabled(aiEnabled.isSelected());
+
+        aiEnabled.addActionListener(e ->
+                aiDifficulty.setEnabled(aiEnabled.isSelected())
+        );
+
+        settingsPanel.add(aiDifficulty);
+
         add(settingsPanel, BorderLayout.CENTER);
 
         // Apply Button
@@ -89,6 +130,12 @@ public class SettingsWindow extends JDialog {
                     (String) boardStyle.getSelectedItem(),
                     (String) pieceStyle.getSelectedItem(),
                     (String) boardSize.getSelectedItem()
+            );
+
+            // Extra credit: turn the computer opponent on or off.
+            chessboard.setAiOptions(
+                    aiEnabled.isSelected(),
+                    (String) aiDifficulty.getSelectedItem()
             );
 
         });
