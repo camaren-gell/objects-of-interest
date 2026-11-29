@@ -9,13 +9,10 @@ import javax.swing.KeyStroke;
 
 /** A "Game Menu" button that opens New Game, Save Game, and Load Game. */
 public class GameMenuButton extends JButton {
-    /** Builds the button and its dropdown, copying the look of an existing button (such as Settings). */
-    public GameMenuButton(JButton lookLike, Runnable onNewGame, Runnable onSave, Runnable onLoad) {
-        super("Game Menu");
 
-        setFont(lookLike.getFont());
-        setForeground(lookLike.getForeground());
-        setMargin(lookLike.getMargin());
+    /** Builds the button with the same default style as the Settings button. */
+    public GameMenuButton(Runnable onNewGame, Runnable onSave, Runnable onLoad) {
+        super("Game Menu");
 
         JPopupMenu popup = new JPopupMenu();
         popup.add(item("New Game", KeyEvent.VK_N, onNewGame));
@@ -29,7 +26,8 @@ public class GameMenuButton extends JButton {
     /** Creates one menu item with a Ctrl/Cmd shortcut. */
     private JMenuItem item(String text, int key, Runnable action) {
         JMenuItem item = new JMenuItem(text);
-        item.setAccelerator(KeyStroke.getKeyStroke(key, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()));
+        item.setAccelerator(KeyStroke.getKeyStroke(key,
+                Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()));
         item.addActionListener(e -> action.run());
         return item;
     }
