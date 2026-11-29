@@ -80,21 +80,18 @@ public class ChessboardGUI extends JFrame {
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLayout(new BorderLayout());
 
-        // Game controls: New, Save, and Load.
-        setJMenuBar(new GameMenuBar(
-                this::handleNewGame,
-                this::handleSaveGame,
-                this::handleLoadGame
-        ));
-
-        // Top panel showing turn and settings button.
+        // Top panel: Game Menu on the left, turn in the middle, Settings on the right.
         JPanel topPanel = new JPanel(new BorderLayout());
 
         turnLabel.setFont(
                 new Font("Arial", Font.BOLD, 18)
         );
 
-        topPanel.add(turnLabel, BorderLayout.CENTER);
+        GameMenuButton gameMenuButton = new GameMenuButton(
+                this::handleNewGame,
+                this::handleSaveGame,
+                this::handleLoadGame
+        );
 
         JButton settingsButton = new JButton("Settings");
 
@@ -104,6 +101,8 @@ public class ChessboardGUI extends JFrame {
             settings.setVisible(true);
         });
 
+        topPanel.add(gameMenuButton, BorderLayout.WEST);
+        topPanel.add(turnLabel, BorderLayout.CENTER);
         topPanel.add(settingsButton, BorderLayout.EAST);
         add(topPanel, BorderLayout.NORTH);
 
