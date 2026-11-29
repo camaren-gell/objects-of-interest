@@ -3,7 +3,6 @@ package chess.ai;
 import chess.board.Board;
 import chess.board.Position;
 import chess.pieces.Color;
-import chess.pieces.King;
 import chess.pieces.Piece;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,7 +39,7 @@ public class AIPlayer {
             int score = value(captured) * 10;
             if (difficulty == Difficulty.HARD) {
                 List<Move> replies = legalMoves(board, enemy);
-                if (replies.isEmpty() && inCheck(board, enemy)) {
+                if (replies.isEmpty() && board.isInCheck(enemy)) {
                     score += 10000; // checkmate
                 } else {
                     // Subtract the most valuable piece the opponent could take in reply
@@ -75,43 +74,14 @@ public class AIPlayer {
                     continue;
                 }
                 for (Position to : piece.possibleMoves(board)) {
-                    Move m = new Move(piece.getPosition(), to);
-                    Piece captured = apply(board, m);
-                    boolean safe = !inCheck(board, side);
-                    undo(board, m, piece, captured);
-                    if (safe) {
-                        moves.add(m);
+                    Position from = piece.getPosition();
+                    if (board.isLegalMove(from, to)) {
+                        moves.add(new Move(from, to));
                     }
                 }
             }
         }
         return moves;
-    }
-
-    /** True if the side's king is attacked by any enemy piece. */
-    private boolean inCheck(Board board, Color side) {
-        Position kingSquare = null;
-        for (int row = 0; row < 8 && kingSquare == null; row++) {
-            for (int col = 0; col < 8; col++) {
-                Piece p = board.getPiece(new Position(row, col));
-                if (p instanceof King && p.getColor() == side) {
-                    kingSquare = p.getPosition();
-                    break;
-                }
-            }
-        }
-        if (kingSquare == null) {
-            return false;
-        }
-        for (int row = 0; row < 8; row++) {
-            for (int col = 0; col < 8; col++) {
-                Piece p = board.getPiece(new Position(row, col));
-                if (p != null && p.getColor() != side && p.possibleMoves(board).contains(kingSquare)) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     /** Plays the move on the board and returns whatever piece was captured. */

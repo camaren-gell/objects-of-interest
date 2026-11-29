@@ -5,7 +5,6 @@ import chess.ai.AIPlayer;
 import chess.board.Board;
 import chess.board.Position;
 import chess.net.NetworkGame;
-import chess.pieces.King;
 import chess.pieces.Piece;
 import chess.utils.GameStorage;
 
@@ -17,8 +16,8 @@ import java.io.File;
 import java.io.IOException;
 
 /**
- * Phase 2 Swing chess interface.
- * Combines click-to-move and king capture with the
+ * Phase 3 Swing chess interface.
+ * Connects the board rules to the
  * customizable chessboard and game menu controls.
  */
 public class ChessboardGUI extends JFrame {
@@ -76,7 +75,7 @@ public class ChessboardGUI extends JFrame {
         board = new Board();
         loadSpiderEyesLogo();
 
-        setTitle("Spider-Man Chess - Phase 2");
+        setTitle("Spider-Man Chess - Phase 3");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLayout(new BorderLayout());
 
@@ -341,6 +340,7 @@ public class ChessboardGUI extends JFrame {
                 );
 
                 selectedPosition = null;
+                gameOver = board.isCheckmate(currentTurn);
                 updateBoard();
 
                 JOptionPane.showMessageDialog(
@@ -366,14 +366,13 @@ public class ChessboardGUI extends JFrame {
     /**
      * Handles selecting and moving chess pieces.
      *
-     * Phase 2 allows pieces to move to any square.
-     * Players cannot capture their own pieces.
-     * Capturing a King ends the game.
-     *
      * @param row clicked row
      * @param col clicked column
      */
     private void handleSquareClick(int row, int col) {
+        if (gameOver) {
+            return;
+        }
 
         Position destination =
                 new Position(row, col);
@@ -422,31 +421,36 @@ public class ChessboardGUI extends JFrame {
             return;
         }
 
-        // Remember what was captured before moving.
-        Piece capturedPiece = target;
+        playMove(selectedPosition, destination);
+    }
 
-        boolean moved = board.movePieceFree(
-                selectedPosition,
-                destination
-        );
-
-        if (!moved) {
+    /** Applies a move from a human, the computer, or the remote opponent. */
+    private void playMove(Position from, Position to) {
+        if (gameOver || !from.isInBounds() || !to.isInBounds()) {
+            return;
+        }
+        Piece movingPiece = board.getPiece(from);
+        if (movingPiece == null || movingPiece.getColor() != currentTurn) {
+            return;
+        }
+        if (!board.movePiece(from, to)) {
+            if (!applyingRemoteMove) {
+                turnLabel.setText(turnLabel.getText().replace(" — Illegal move", "") + " — Illegal move");
+            }
             return;
         }
 
-        // Extra credit: send local moves to the online opponent.
         if (onlineActive && !applyingRemoteMove) {
-            net.sendMove(selectedPosition, destination);
+            net.sendMove(from, to);
         }
 
         selectedPosition = null;
+        currentTurn = currentTurn == chess.pieces.Color.WHITE
+                ? chess.pieces.Color.BLACK : chess.pieces.Color.WHITE;
+        gameOver = board.isCheckmate(currentTurn);
+        updateBoard();
 
-        // King capture detection.
-        if (capturedPiece instanceof King) {
-
-            updateBoard();
-
-            // Extra credit: online games show win/lose and offer a replay.
+        if (gameOver) {
             if (onlineActive) {
                 onlineGameOver(movingPiece.getColor());
                 return;
@@ -463,7 +467,7 @@ public class ChessboardGUI extends JFrame {
             int localChoice = JOptionPane.showOptionDialog(
                     this,
                     winner
-                            + " wins! The opponent's King was captured.",
+                            + " wins by checkmate!",
                     "Game Over",
                     JOptionPane.YES_NO_OPTION,
                     JOptionPane.INFORMATION_MESSAGE,
@@ -482,14 +486,6 @@ public class ChessboardGUI extends JFrame {
             }
             return;
         }
-
-        // Change active player.
-        currentTurn =
-                currentTurn == chess.pieces.Color.WHITE
-                ? chess.pieces.Color.BLACK
-                : chess.pieces.Color.WHITE;
-
-        updateBoard();
 
         // Extra credit: let the computer reply if it is Black's turn.
         maybeAiMove();
@@ -545,7 +541,7 @@ public class ChessboardGUI extends JFrame {
      */
     private void maybeAiMove() {
 
-        if (!aiEnabled || aiThinking
+        if (gameOver || !aiEnabled || aiThinking
                 || currentTurn != chess.pieces.Color.BLACK) {
             return;
         }
@@ -556,7 +552,7 @@ public class ChessboardGUI extends JFrame {
 
             aiThinking = false;
 
-            if (!aiEnabled
+            if (gameOver || !aiEnabled
                     || currentTurn != chess.pieces.Color.BLACK) {
                 return;
             }
@@ -571,16 +567,7 @@ public class ChessboardGUI extends JFrame {
                 return;
             }
 
-            // Play through the same clicks a human would make.
-            selectedPosition = null;
-            handleSquareClick(
-                    move.from().getRow(),
-                    move.from().getColumn()
-            );
-            handleSquareClick(
-                    move.to().getRow(),
-                    move.to().getColumn()
-            );
+            playMove(move.from(), move.to());
         });
 
         timer.setRepeats(false);
@@ -682,7 +669,7 @@ public class ChessboardGUI extends JFrame {
     private void updateOnlineTitle() {
 
         if (!onlineActive) {
-            setTitle("Spider-Man Chess - Phase 2");
+            setTitle("Spider-Man Chess - Phase 3");
             return;
         }
 
@@ -693,15 +680,16 @@ public class ChessboardGUI extends JFrame {
                 + (onlineConnected ? "" : " - waiting for opponent"));
     }
 
-    // Extra credit: plays the opponent's move through the same clicks a local player makes.
+    // Extra credit: applies the opponent's move using the same rules as local play.
     private void applyRemoteMove(Position from, Position to) {
 
+        if (!onlineActive || currentTurn == onlineColor) {
+            return;
+        }
         applyingRemoteMove = true;
 
         try {
-            selectedPosition = null;
-            handleSquareClick(from.getRow(), from.getColumn());
-            handleSquareClick(to.getRow(), to.getColumn());
+            playMove(from, to);
         } finally {
             applyingRemoteMove = false;
         }
@@ -714,8 +702,8 @@ public class ChessboardGUI extends JFrame {
         boolean won = winner == onlineColor;
 
         String message = won
-                ? "You won! You captured your opponent's King."
-                : "You lost. Your King was captured.";
+                ? "You won by checkmate!"
+                : "You lost by checkmate.";
 
         Object[] options = {"Play Again", "Quit"};
 
@@ -901,11 +889,15 @@ public class ChessboardGUI extends JFrame {
             }
         }
 
-        turnLabel.setText(
-                currentTurn == chess.pieces.Color.WHITE
-                ? "White's Turn"
-                : "Black's Turn"
-        );
+        String side = currentTurn == chess.pieces.Color.WHITE ? "White" : "Black";
+        String status = side + "'s Turn";
+        if (gameOver) {
+            String winner = currentTurn == chess.pieces.Color.WHITE ? "Black" : "White";
+            status = "Checkmate — " + winner + " wins";
+        } else if (board.isInCheck(currentTurn)) {
+            status += " — Check";
+        }
+        turnLabel.setText(status);
 
         chessboard.repaint();
     }

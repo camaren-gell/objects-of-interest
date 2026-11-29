@@ -119,30 +119,76 @@ public class Board {
     }
 
     /**
-     * Original Phase 1 movement method.
-     * Uses standard piece movement validation.
+     * Applies a move after checking movement and king safety.
      *
      * @param from starting square
      * @param to destination square
      * @return true if the move succeeds
      */
     public boolean movePiece(Position from, Position to) {
-        if (from == null || to == null
-                || !from.isInBounds() || !to.isInBounds()) {
+        return isLegalMove(from, to) && movePieceFree(from, to);
+    }
+
+    /** Checks movement and king safety while preserving the current board. */
+    public boolean isLegalMove(Position from, Position to) {
+        if (from == null || to == null || !from.isInBounds() || !to.isInBounds()) {
             return false;
         }
 
         Piece piece = getPiece(from);
-
-        if (piece == null || !piece.canMoveTo(this, to)) {
+        Piece captured = getPiece(to);
+        if (piece == null || captured instanceof King || !piece.canMoveTo(this, to)) {
             return false;
         }
 
-        squares[to.getRow()][to.getColumn()] = piece;
-        squares[from.getRow()][from.getColumn()] = null;
+        movePieceFree(from, to);
+        try {
+            return !isInCheck(piece.getColor());
+        } finally {
+            setPiece(from, piece);
+            setPiece(to, captured);
+        }
+    }
 
-        piece.move(to);
+    /** Reports whether an opposing piece attacks this side's king. */
+    public boolean isInCheck(Color side) {
+        Position king = null;
+        for (Piece[] row : squares) {
+            for (Piece piece : row) {
+                if (piece instanceof King && piece.getColor() == side) {
+                    king = piece.getPosition();
+                }
+            }
+        }
+        if (king == null) {
+            return false;
+        }
+        for (Piece[] row : squares) {
+            for (Piece piece : row) {
+                if (piece != null && piece.getColor() != side && piece.canMoveTo(this, king)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
+    /** A side is checkmated when it is in check and has no legal reply. */
+    public boolean isCheckmate(Color side) {
+        if (!isInCheck(side)) {
+            return false;
+        }
+        for (Piece[] row : squares) {
+            for (Piece piece : row) {
+                if (piece != null && piece.getColor() == side) {
+                    for (Position target : piece.possibleMoves(this)) {
+                        if (isLegalMove(piece.getPosition(), target)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
         return true;
     }
 
