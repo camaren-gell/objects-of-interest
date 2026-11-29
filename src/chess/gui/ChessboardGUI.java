@@ -4,6 +4,7 @@ package chess.gui;
 import chess.ai.AIPlayer;
 import chess.board.Board;
 import chess.board.Position;
+import chess.net.NetworkGame;
 import chess.pieces.King;
 import chess.pieces.Piece;
 import chess.utils.GameStorage;
@@ -34,6 +35,10 @@ public class ChessboardGUI extends JFrame {
     private final JLabel turnLabel =
             new JLabel("White's Turn", SwingConstants.CENTER);
 
+    // Extra credit: coordinate labels, kept so they can flip for Black.
+    private final JLabel[] rankLabels = new JLabel[SIZE];
+    private final JLabel[] fileLabels = new JLabel[SIZE];
+
     private chess.pieces.Color currentTurn =
             chess.pieces.Color.WHITE;
 
@@ -49,6 +54,18 @@ public class ChessboardGUI extends JFrame {
     private boolean aiEnabled = false;
     private boolean aiThinking = false;
     private AIPlayer.Difficulty aiDifficulty = AIPlayer.Difficulty.MEDIUM;
+
+    // Extra credit: online multiplayer
+    private final NetworkGame net = new NetworkGame();
+    private boolean onlineActive = false;
+    private boolean onlineConnected = false;
+    private boolean applyingRemoteMove = false;
+    private chess.pieces.Color onlineColor = chess.pieces.Color.WHITE;
+
+    // Extra credit: online game over and replay state
+    private boolean gameOver = false;
+    private boolean localWantsReplay = false;
+    private boolean remoteWantsReplay = false;
 
     /**
      * Constructs the customizable chessboard
@@ -155,16 +172,21 @@ public class ChessboardGUI extends JFrame {
                         new Font("Serif", Font.PLAIN, 54)
                 );
 
-                final int clickRow = row;
-                final int clickCol = col;
+                final int displayRow = row;
+                final int displayCol = col;
 
-                // Extra credit: ignore human clicks while the computer plays Black.
+                // Extra credit: ignore human clicks while the computer plays Black
+                // or while it is the online opponent's turn. The clicked square is
+                // converted to a real board square, since Black's view is flipped.
                 square.addActionListener(e -> {
-                    if (aiThinking || (aiEnabled
+                    if (aiThinking || blockedByOnline() || (aiEnabled
                             && currentTurn == chess.pieces.Color.BLACK)) {
                         return;
                     }
-                    handleSquareClick(clickRow, clickCol);
+                    handleSquareClick(
+                            boardRow(displayRow),
+                            boardCol(displayCol)
+                    );
                 });
 
                 squares[row][col] = square;
@@ -179,10 +201,10 @@ public class ChessboardGUI extends JFrame {
         JPanel rows =
                 new JPanel(new GridLayout(SIZE, 1));
 
-        for (int rank = 8; rank >= 1; rank--) {
+        for (int i = 0; i < SIZE; i++) {
 
             JLabel label = new JLabel(
-                    " " + rank + " ",
+                    " " + (8 - i) + " ",
                     SwingConstants.CENTER
             );
 
@@ -190,16 +212,17 @@ public class ChessboardGUI extends JFrame {
                     new Font("Arial", Font.BOLD, 16)
             );
 
+            rankLabels[i] = label;
             rows.add(label);
         }
 
         JPanel columns =
                 new JPanel(new GridLayout(1, SIZE));
 
-        for (char file = 'A'; file <= 'H'; file++) {
+        for (int i = 0; i < SIZE; i++) {
 
             JLabel label = new JLabel(
-                    String.valueOf(file),
+                    String.valueOf((char) ('A' + i)),
                     SwingConstants.CENTER
             );
 
@@ -207,6 +230,7 @@ public class ChessboardGUI extends JFrame {
                     new Font("Arial", Font.BOLD, 16)
             );
 
+            fileLabels[i] = label;
             columns.add(label);
         }
 
@@ -245,7 +269,17 @@ public class ChessboardGUI extends JFrame {
         currentTurn = chess.pieces.Color.WHITE;
         selectedPosition = null;
 
+        // Extra credit: a new game clears any pending online game over or replay.
+        gameOver = false;
+        localWantsReplay = false;
+        remoteWantsReplay = false;
+
         updateBoard();
+
+        // Extra credit: tell the online opponent to reset too.
+        if (onlineActive && !applyingRemoteMove) {
+            net.sendNewGame();
+        }
     }
 
     /**
@@ -287,6 +321,13 @@ public class ChessboardGUI extends JFrame {
      * Loads a saved board and restores the player turn.
      */
     private void handleLoadGame() {
+
+        // Extra credit: loading would put the two online boards out of sync.
+        if (onlineActive) {
+            JOptionPane.showMessageDialog(this,
+                    "Load Game is not available during an online game.");
+            return;
+        }
 
         JFileChooser chooser = new JFileChooser();
 
@@ -394,6 +435,11 @@ public class ChessboardGUI extends JFrame {
             return;
         }
 
+        // Extra credit: send local moves to the online opponent.
+        if (onlineActive && !applyingRemoteMove) {
+            net.sendMove(selectedPosition, destination);
+        }
+
         selectedPosition = null;
 
         // King capture detection.
@@ -401,22 +447,40 @@ public class ChessboardGUI extends JFrame {
 
             updateBoard();
 
+            // Extra credit: online games show win/lose and offer a replay.
+            if (onlineActive) {
+                onlineGameOver(movingPiece.getColor());
+                return;
+            }
+
             String winner =
                     movingPiece.getColor()
                     == chess.pieces.Color.WHITE
                     ? "White"
                     : "Black";
 
-            JOptionPane.showMessageDialog(
+            Object[] localOptions = {"Play Again", "Quit"};
+
+            int localChoice = JOptionPane.showOptionDialog(
                     this,
                     winner
                             + " wins! The opponent's King was captured.",
                     "Game Over",
-                    JOptionPane.INFORMATION_MESSAGE
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.INFORMATION_MESSAGE,
+                    null,
+                    localOptions,
+                    localOptions[0]
             );
 
-            dispose();
-            System.exit(0);
+            // Play Again resets the board; Quit (or closing the dialog) exits.
+            if (localChoice == 0) {
+                resetForLocalPlay();
+                maybeAiMove();
+            } else {
+                dispose();
+                System.exit(0);
+            }
             return;
         }
 
@@ -440,6 +504,12 @@ public class ChessboardGUI extends JFrame {
      * @param difficulty "Easy", "Medium", or "Hard"
      */
     public void setAiOptions(boolean enabled, String difficulty) {
+
+        // Extra credit: the computer is not available during an online game.
+        if (onlineActive) {
+            aiEnabled = false;
+            return;
+        }
 
         aiEnabled = enabled;
         aiDifficulty = AIPlayer.Difficulty.valueOf(
@@ -518,6 +588,258 @@ public class ChessboardGUI extends JFrame {
         timer.start();
     }
 
+    // Extra credit: true when the board is shown from Black's side (online joiner).
+    private boolean isFlipped() {
+        return onlineActive && onlineColor == chess.pieces.Color.BLACK;
+    }
+
+    // Extra credit: converts a screen row to the real board row.
+    private int boardRow(int displayRow) {
+        return isFlipped() ? SIZE - 1 - displayRow : displayRow;
+    }
+
+    // Extra credit: converts a screen column to the real board column.
+    private int boardCol(int displayCol) {
+        return isFlipped() ? SIZE - 1 - displayCol : displayCol;
+    }
+
+    // Extra credit: true when a click should be ignored because of the online game.
+    private boolean blockedByOnline() {
+        return onlineActive
+                && (gameOver || !onlineConnected || currentTurn != onlineColor);
+    }
+
+    // Extra credit: true while an online game is hosted, joined, or connected.
+    public boolean isOnlineActive() {
+        return onlineActive;
+    }
+
+    // Extra credit: host a game and play White.
+    public void startHosting(int port) {
+
+        disconnectOnline();
+        prepareOnlineGame(chess.pieces.Color.WHITE);
+
+        try {
+            net.host(port, onlineListener());
+            onlineActive = true;
+            updateOnlineTitle();
+
+            JOptionPane.showMessageDialog(this,
+                    "Waiting for an opponent on port " + port + ".\n"
+                    + "Tell them to join with this address: "
+                    + NetworkGame.localAddress());
+
+        } catch (IOException ex) {
+
+            JOptionPane.showMessageDialog(this,
+                    "Could not start hosting: " + ex.getMessage(),
+                    "Error", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    // Extra credit: join a host and play Black (the board is flipped for Black).
+    public void joinGame(String host, int port) {
+
+        disconnectOnline();
+        prepareOnlineGame(chess.pieces.Color.BLACK);
+
+        onlineActive = true;
+        updateOnlineTitle();
+        updateBoard();
+
+        net.join(host, port, onlineListener());
+    }
+
+    // Extra credit: leave the online game and go back to local play.
+    public void disconnectOnline() {
+
+        net.close();
+        onlineActive = false;
+        onlineConnected = false;
+        gameOver = false;
+        localWantsReplay = false;
+        remoteWantsReplay = false;
+        updateOnlineTitle();
+        updateBoard();
+    }
+
+    // Extra credit: starts both sides from a fresh board.
+    private void prepareOnlineGame(chess.pieces.Color color) {
+
+        aiEnabled = false;
+        board.initializeBoard();
+        currentTurn = chess.pieces.Color.WHITE;
+        selectedPosition = null;
+        onlineColor = color;
+        gameOver = false;
+        localWantsReplay = false;
+        remoteWantsReplay = false;
+
+        updateBoard();
+    }
+
+    // Extra credit: shows the online status in the window title.
+    private void updateOnlineTitle() {
+
+        if (!onlineActive) {
+            setTitle("Spider-Man Chess - Phase 2");
+            return;
+        }
+
+        String side = onlineColor == chess.pieces.Color.WHITE
+                ? "White" : "Black";
+
+        setTitle("Spider-Man Chess - Online (" + side + ")"
+                + (onlineConnected ? "" : " - waiting for opponent"));
+    }
+
+    // Extra credit: plays the opponent's move through the same clicks a local player makes.
+    private void applyRemoteMove(Position from, Position to) {
+
+        applyingRemoteMove = true;
+
+        try {
+            selectedPosition = null;
+            handleSquareClick(from.getRow(), from.getColumn());
+            handleSquareClick(to.getRow(), to.getColumn());
+        } finally {
+            applyingRemoteMove = false;
+        }
+    }
+
+    // Extra credit: tells each online player if they won or lost, then offers a replay.
+    private void onlineGameOver(chess.pieces.Color winner) {
+
+        gameOver = true;
+        boolean won = winner == onlineColor;
+
+        String message = won
+                ? "You won! You captured your opponent's King."
+                : "You lost. Your King was captured.";
+
+        Object[] options = {"Play Again", "Quit"};
+
+        int choice = JOptionPane.showOptionDialog(
+                this,
+                message,
+                won ? "Victory" : "Defeat",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.INFORMATION_MESSAGE,
+                null,
+                options,
+                options[0]
+        );
+
+        // The opponent may have left while this window was open.
+        if (!onlineActive) {
+            return;
+        }
+
+        if (choice == 0) {
+
+            localWantsReplay = true;
+            net.sendReplay();
+
+            if (remoteWantsReplay) {
+                startReplay();
+            } else {
+                turnLabel.setText("Waiting for your opponent to play again...");
+            }
+
+        } else {
+
+            disconnectOnline();
+            resetForLocalPlay();
+        }
+    }
+
+    // Extra credit: resets the board for a rematch once both players agree.
+    private void startReplay() {
+
+        localWantsReplay = false;
+        remoteWantsReplay = false;
+        gameOver = false;
+
+        board.initializeBoard();
+        currentTurn = chess.pieces.Color.WHITE;
+        selectedPosition = null;
+
+        updateBoard();
+    }
+
+    // Extra credit: goes back to local play with a fresh board.
+    private void resetForLocalPlay() {
+
+        gameOver = false;
+        localWantsReplay = false;
+        remoteWantsReplay = false;
+
+        board.initializeBoard();
+        currentTurn = chess.pieces.Color.WHITE;
+        selectedPosition = null;
+
+        updateBoard();
+    }
+
+    // Extra credit: reacts to events from the network connection.
+    private NetworkGame.Listener onlineListener() {
+
+        return new NetworkGame.Listener() {
+
+            @Override
+            public void onConnected() {
+
+                onlineConnected = true;
+                updateOnlineTitle();
+
+                JOptionPane.showMessageDialog(ChessboardGUI.this,
+                        "Connected! You are "
+                        + (onlineColor == chess.pieces.Color.WHITE
+                                ? "White" : "Black") + ".");
+            }
+
+            @Override
+            public void onMove(Position from, Position to) {
+                applyRemoteMove(from, to);
+            }
+
+            @Override
+            public void onNewGame() {
+
+                applyingRemoteMove = true;
+
+                try {
+                    handleNewGame();
+                } finally {
+                    applyingRemoteMove = false;
+                }
+            }
+
+            @Override
+            public void onReplay() {
+
+                remoteWantsReplay = true;
+
+                if (localWantsReplay) {
+                    startReplay();
+                }
+            }
+
+            @Override
+            public void onDisconnected(String reason) {
+
+                onlineActive = false;
+                onlineConnected = false;
+                updateOnlineTitle();
+                resetForLocalPlay();
+
+                JOptionPane.showMessageDialog(ChessboardGUI.this,
+                        reason + "\nYou are back in local play with a new game.");
+            }
+        };
+    }
+
     /**
      * Updates the board pieces, selected square,
      * and current turn display.
@@ -526,11 +848,25 @@ public class ChessboardGUI extends JFrame {
 
         Color[] boardColors = getBoardColors();
 
-        for (int row = 0; row < SIZE; row++) {
+        // Extra credit: flip the coordinate labels for Black's view.
+        for (int i = 0; i < SIZE; i++) {
+            rankLabels[i].setText(
+                    " " + (isFlipped() ? i + 1 : 8 - i) + " "
+            );
+            fileLabels[i].setText(String.valueOf(
+                    (char) ('A' + (isFlipped() ? SIZE - 1 - i : i))
+            ));
+        }
 
-            for (int col = 0; col < SIZE; col++) {
+        for (int displayRow = 0; displayRow < SIZE; displayRow++) {
 
-                JButton square = squares[row][col];
+            for (int displayCol = 0; displayCol < SIZE; displayCol++) {
+
+                // Extra credit: the screen square shows this real board square.
+                int row = boardRow(displayRow);
+                int col = boardCol(displayCol);
+
+                JButton square = squares[displayRow][displayCol];
 
                 boolean selected =
                         selectedPosition != null
@@ -544,7 +880,7 @@ public class ChessboardGUI extends JFrame {
                 } else {
 
                     square.setBackground(
-                            boardColors[(row + col) % 2]
+                            boardColors[(displayRow + displayCol) % 2]
                     );
                 }
 
