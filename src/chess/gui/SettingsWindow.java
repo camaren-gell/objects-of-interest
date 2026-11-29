@@ -20,9 +20,9 @@ public class SettingsWindow extends JDialog {
 
         setLayout(new BorderLayout(10, 10));
 
-        // Extra credit: 5 rows instead of 3 to fit the computer opponent options
+        // Extra credit: 6 rows to fit the computer opponent and online options
         JPanel settingsPanel = new JPanel(
-                new GridLayout(5, 2, 10, 15)
+                new GridLayout(6, 2, 10, 15)
         );
 
         settingsPanel.setBorder(
@@ -118,6 +118,23 @@ public class SettingsWindow extends JDialog {
         );
 
         settingsPanel.add(aiDifficulty);
+
+        // Extra credit: online multiplayer
+        settingsPanel.add(
+                new JLabel("Online Multiplayer:")
+        );
+
+        JButton onlineButton = new JButton(
+                chessboard.isOnlineActive()
+                        ? "Manage online game..."
+                        : "Play Online..."
+        );
+
+        onlineButton.addActionListener(e ->
+                new OnlineDialog(chessboard).setVisible(true)
+        );
+
+        settingsPanel.add(onlineButton);
 
         add(settingsPanel, BorderLayout.CENTER);
 
