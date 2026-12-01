@@ -1,5 +1,29 @@
 # AI Usage Log - Camaren Gell
 
+**Project:** Java Chess Game — Phase 3
+**GitHub Username:** camaren-gell
+**Assigned Section:** Extra Credit AI PLayer and Online multiplayer mode
+
+### Nov 20, 2026 - Extra Credit - AI chess player
+- Asked: Claude for a guide on how to code the AI Player class with easy, medium, and hard difficulty
+- Used or changed: Used the guide to write the code and better understand how to complete my task efficiently
+- Result or feedback: Compiled with no errors
+- AI created the commit: no
+
+### Nov 26, 2026 - Extra Credit - Online Mode
+- Asked: Claude for a guide on how to code the online extra credit option
+- Used or changed: Used the guide to write the code and better understand how to complete my task efficiently
+- Result or feedback: Compiled with no errors
+- AI created the commit: no
+
+### Nov 30, 2026 - Extra Credit - Move History Tab and Move Selection Options
+- Asked: Claude for a guide on how to code the move history tab and the move selection options
+- Used or changed: Used the guide to write the code and better understand how to complete my task efficiently
+- Result or feedback: Compiled with no errors
+- AI created the commit: no
+
+
+
 **Project:** Java Chess Game — Phase 2 
 **GitHub Username:** camaren-gell
 **Assigned Section:** Requirement 2(Chess Pieces) and GUI Feature 1(Menu Bar with Game Controls)

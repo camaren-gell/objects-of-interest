@@ -14,6 +14,8 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Phase 3 Swing chess interface.
@@ -66,6 +68,12 @@ public class ChessboardGUI extends JFrame {
     private boolean localWantsReplay = false;
     private boolean remoteWantsReplay = false;
 
+    // Extra credit: move history, captured pieces, and undo
+    private record MoveRecord(Position from, Position to, Piece moved,
+                              Piece captured, chess.pieces.Color mover) { }
+    private final List<MoveRecord> history = new ArrayList<>();
+    private final HistoryPanel historyPanel = new HistoryPanel(this::handleUndo);
+
     /**
      * Constructs the customizable chessboard
      * and attaches input handlers.
@@ -105,8 +113,11 @@ public class ChessboardGUI extends JFrame {
         topPanel.add(settingsButton, BorderLayout.EAST);
         add(topPanel, BorderLayout.NORTH);
 
+        // Extra credit: move history and captured pieces panel.
+        add(historyPanel, BorderLayout.EAST);
+
         // Draw the Spider-Man watermark behind the board.
-        chessboard = new JPanel(new GridLayout(SIZE, SIZE)) {
+        chessboard = new JPanel(new GridLayout(SIZE, SIZE, 0, 0)) {
 
             @Override
             protected void paintComponent(Graphics g) {
@@ -263,6 +274,7 @@ public class ChessboardGUI extends JFrame {
      */
     private void handleNewGame() {
 
+        history.clear();
         board.initializeBoard();
         currentTurn = chess.pieces.Color.WHITE;
         selectedPosition = null;
@@ -340,6 +352,7 @@ public class ChessboardGUI extends JFrame {
                 );
 
                 selectedPosition = null;
+                history.clear();
                 gameOver = board.isCheckmate(currentTurn);
                 updateBoard();
 
@@ -433,12 +446,14 @@ public class ChessboardGUI extends JFrame {
         if (movingPiece == null || movingPiece.getColor() != currentTurn) {
             return;
         }
+        Piece capturedPiece = board.getPiece(to);
         if (!board.movePiece(from, to)) {
             if (!applyingRemoteMove) {
                 turnLabel.setText(turnLabel.getText().replace(" — Illegal move", "") + " — Illegal move");
             }
             return;
         }
+        history.add(new MoveRecord(from, to, movingPiece, capturedPiece, currentTurn));
 
         if (onlineActive && !applyingRemoteMove) {
             net.sendMove(from, to);
@@ -653,6 +668,7 @@ public class ChessboardGUI extends JFrame {
     // Extra credit: starts both sides from a fresh board.
     private void prepareOnlineGame(chess.pieces.Color color) {
 
+        history.clear();
         aiEnabled = false;
         board.initializeBoard();
         currentTurn = chess.pieces.Color.WHITE;
@@ -744,6 +760,7 @@ public class ChessboardGUI extends JFrame {
     // Extra credit: resets the board for a rematch once both players agree.
     private void startReplay() {
 
+        history.clear();
         localWantsReplay = false;
         remoteWantsReplay = false;
         gameOver = false;
@@ -758,6 +775,7 @@ public class ChessboardGUI extends JFrame {
     // Extra credit: goes back to local play with a fresh board.
     private void resetForLocalPlay() {
 
+        history.clear();
         gameOver = false;
         localWantsReplay = false;
         remoteWantsReplay = false;
@@ -827,6 +845,70 @@ public class ChessboardGUI extends JFrame {
         };
     }
 
+    // Extra credit: reverts the last move, including any captured piece.
+    private void handleUndo() {
+
+        if (history.isEmpty() || onlineActive || aiThinking) {
+            return;
+        }
+
+        // Against the computer, undo both its reply and the player's move.
+        int steps = (aiEnabled && history.size() >= 2
+                && history.get(history.size() - 1).mover() == chess.pieces.Color.BLACK)
+                ? 2 : 1;
+
+        for (int i = 0; i < steps; i++) {
+            MoveRecord r = history.remove(history.size() - 1);
+            r.moved().move(r.from());
+            board.setPiece(r.from(), r.moved());
+            board.setPiece(r.to(), r.captured());
+            currentTurn = r.mover();
+        }
+
+        gameOver = false;
+        selectedPosition = null;
+        updateBoard();
+    }
+
+    // Extra credit: true if the selected piece can legally move to this square.
+    private boolean isLegalTarget(int row, int col) {
+
+        if (selectedPosition == null) {
+            return false;
+        }
+
+        Position to = new Position(row, col);
+
+        return !to.equals(selectedPosition)
+                && board.isLegalMove(selectedPosition, to);
+    }
+
+    // Extra credit: refreshes the history panel from the move list.
+    private void refreshHistoryPanel() {
+
+        List<String> lines = new ArrayList<>();
+        StringBuilder byWhite = new StringBuilder();
+        StringBuilder byBlack = new StringBuilder();
+
+        for (int i = 0; i < history.size(); i++) {
+
+            MoveRecord r = history.get(i);
+            String line = (i + 1) + ". " + r.moved().getSymbol()
+                    + " " + r.from() + " \u2192 " + r.to();
+
+            if (r.captured() != null) {
+                line += " x " + r.captured().getSymbol();
+                (r.mover() == chess.pieces.Color.WHITE ? byWhite : byBlack)
+                        .append(getPieceSymbol(r.captured()));
+            }
+
+            lines.add(line);
+        }
+
+        historyPanel.update(lines, byWhite.toString(), byBlack.toString(),
+                !history.isEmpty() && !onlineActive && !aiThinking);
+    }
+
     /**
      * Updates the board pieces, selected square,
      * and current turn display.
@@ -855,6 +937,12 @@ public class ChessboardGUI extends JFrame {
 
                 JButton square = squares[displayRow][displayCol];
 
+                boolean legal = !(selectedPosition != null
+                        && selectedPosition.getRow() == row
+                        && selectedPosition.getColumn() == col)
+                        && isLegalTarget(row, col);
+                ((SpiderSquare) square).setLegalTarget(legal);
+
                 boolean selected =
                         selectedPosition != null
                         && selectedPosition.getRow() == row
@@ -863,6 +951,15 @@ public class ChessboardGUI extends JFrame {
                 if (selected) {
 
                     square.setBackground(SELECTED);
+
+                } else if (isLegalTarget(row, col)) {
+
+                    // Green for an empty square, red for a capture.
+                    square.setBackground(
+                            board.getPiece(new Position(row, col)) == null
+                            ? new Color(110, 210, 110)
+                            : new Color(235, 90, 90)
+                    );
 
                 } else {
 
@@ -900,6 +997,7 @@ public class ChessboardGUI extends JFrame {
         turnLabel.setText(status);
 
         chessboard.repaint();
+        refreshHistoryPanel();
     }
 
     /**
@@ -1139,8 +1237,12 @@ public class ChessboardGUI extends JFrame {
     /**
      * Custom transparent square that allows the
      * Spider-Man watermark to appear through the board.
+     * Highlights on hover and outlines legal-move squares.
      */
     private static class SpiderSquare extends JButton {
+
+        private boolean hovered = false;
+        private boolean legalTarget = false;
 
         SpiderSquare() {
 
@@ -1148,6 +1250,28 @@ public class ChessboardGUI extends JFrame {
             setContentAreaFilled(false);
             setBorderPainted(false);
             setFocusPainted(false);
+            setBorder(javax.swing.BorderFactory.createEmptyBorder());
+
+            // Repaint when the cursor enters or leaves this square.
+            addMouseListener(new java.awt.event.MouseAdapter() {
+
+                @Override
+                public void mouseEntered(java.awt.event.MouseEvent e) {
+                    hovered = true;
+                    repaint();
+                }
+
+                @Override
+                public void mouseExited(java.awt.event.MouseEvent e) {
+                    hovered = false;
+                    repaint();
+                }
+            });
+        }
+
+        /** Marks this square as a legal move so it gets a black outline. */
+        void setLegalTarget(boolean legalTarget) {
+            this.legalTarget = legalTarget;
         }
 
         @Override
@@ -1159,7 +1283,7 @@ public class ChessboardGUI extends JFrame {
             g2.setComposite(
                     AlphaComposite.getInstance(
                             AlphaComposite.SRC_OVER,
-                            0.72f
+                            legalTarget ? 0.9f : 0.72f
                     )
             );
 
@@ -1171,9 +1295,46 @@ public class ChessboardGUI extends JFrame {
                     getHeight()
             );
 
+            // Hover highlight: a light overlay under the piece.
+            if (hovered) {
+
+                g2.setComposite(
+                        AlphaComposite.getInstance(
+                                AlphaComposite.SRC_OVER,
+                                0.35f
+                        )
+                );
+
+                g2.setColor(Color.WHITE);
+
+                g2.fillRect(
+                        0, 0,
+                        getWidth(),
+                        getHeight()
+                );
+            }
+
             g2.dispose();
 
             super.paintComponent(g);
+
+            // Black outline only on legal-move squares, drawn flush on the edge.
+            if (legalTarget) {
+
+                Graphics2D border = (Graphics2D) g.create();
+
+                border.setColor(Color.BLACK);
+                border.setStroke(new BasicStroke(3f));
+
+                // Inset by half the stroke width so the full line stays inside the square.
+                border.drawRect(
+                        1, 1,
+                        getWidth() - 3,
+                        getHeight() - 3
+                );
+
+                border.dispose();
+            }
         }
     }
 
