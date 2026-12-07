@@ -38,3 +38,22 @@
 - **How I used AI:** I shared the conflicting sections of ChessboardGUI.java and asked ChatGPT to explain what each version was doing and how the features could work together. It provided a combined code example that I used as a reference.
 - **My contribution:** I reviewed the code, replaced the conflicting version in my project, and tested the application by compiling and running it through Terminal. I checked that the graphical interface launched successfully.
 - **Result:** I better understood how the settings window, board appearance, and game menu were connected. The updated GUI compiled and ran successfully.
+  # PHASE 3
+
+## Entry 1: Merging Git Branches and Resolving GUI Conflicts
+
+- **Date:** November 15, 2026
+- **AI tool:** ChatGPT
+- **Purpose:** Understand how to merge the latest team updates from the dev branch into my feature branch without losing my existing work.
+- **How I used AI:** I asked ChatGPT to explain how to merge `origin/dev` into my feature branch and how to handle merge conflicts. I also shared the conflicting sections of `ChessboardGUI.java` to understand why the different versions were conflicting.
+- **My contribution:** I ran the Git commands myself, switched to my feature branch, created a backup branch, and merged the latest changes from dev. I reviewed the conflicting code and worked through the changes to preserve the features from both versions.
+- **Result:** I successfully resolved the merge conflict in `ChessboardGUI.java` while keeping my existing GUI features and incorporating the newer team updates.
+
+## Entry 2: Combining and Testing Chessboard GUI Features
+
+- **Date:** November 15, 2026
+- **AI tool:** ChatGPT
+- **Purpose:** Combine the Spider-Man chessboard design with the newer Phase Two GUI features while making sure the application continued to work.
+- **How I used AI:** I shared my GUI code and asked ChatGPT to help explain how the different features could work together, including the Spider-Man background watermark, red and blue chessboard, black and green pieces, settings window, and New, Save, and Load options. I also used it to understand how `GameStorage` connected to the GUI.
+- **My contribution:** I reviewed the explanations and suggested code, made the changes in my project, and compiled and ran the application through Terminal. I tested the updated interface to make sure the different features worked together.
+- **Result:** The updated chess application compiled and launched successfully. The GUI features were combined, and I confirmed that the application worked after resolving the merge conflicts.
